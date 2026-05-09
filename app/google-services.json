@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "589452741339",
+    "project_id": "zuru-82685",
+    "storage_bucket": "zuru-82685.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:589452741339:android:77e4f7a7be1767cfb25afe",
+        "android_client_info": {
+          "package_name": "com.udeh.zuru"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAiSWbkex1-WQto74J1FDIkPIVtTr-D0jw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
