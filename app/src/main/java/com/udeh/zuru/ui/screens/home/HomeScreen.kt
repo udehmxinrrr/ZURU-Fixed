@@ -32,18 +32,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
+import com.udeh.zuru.BuildConfig
 import com.udeh.zuru.R
 import com.udeh.zuru.navigation.*
 import com.udeh.zuru.ui.theme.zurublue
 import com.udeh.zuru.ui.viewmodel.UserViewModel
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.http.GET
+import retrofit2.http.Query
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.TimeUnit
 
-// ── Data ──────────────────────────────────────────────────────────────────────
+// ── UI Data ───────────────────────────────────────────────────────────────────
 
 data class QuickAction(val label: String, val icon: ImageVector, val route: String)
 data class PopularDestination(val imageRes: Int, val name: String, val location: String)
@@ -69,53 +85,167 @@ val popularDestinations = listOf(
     PopularDestination(R.drawable.savannah, "The Savannah", "Maasai Mara, Kenya"),
 )
 
-val newsItems = listOf(
-    NewsItem(
-        tag = "New Attraction",
-        tagColor = Color(0xFF4CAF50),
-        headline = "Ol Pejeta Opens New Night Safari Experience",
-        summary = "Kenya's largest black rhino sanctuary now offers guided night game drives with thermal imaging.",
-        timeAgo = "2h ago"
-    ),
-    NewsItem(
-        tag = "New Hotel",
-        tagColor = Color(0xFF2196F3),
-        headline = "Radisson Blu Opens Doors in Nairobi CBD",
-        summary = "The 5-star property features 300 rooms, a rooftop pool and panoramic views of the Nairobi skyline.",
-        timeAgo = "5h ago"
-    ),
-    NewsItem(
-        tag = "Offer",
-        tagColor = Color(0xFFFF9800),
-        headline = "Sarova Hotels: 30% Off Beach Packages This December",
-        summary = "Book any Sarova Whitesands or Salt Lick Safari package before November 30th and save big.",
-        timeAgo = "1d ago"
-    ),
-    NewsItem(
-        tag = "Upcoming",
-        tagColor = Color(0xFF9C27B0),
-        headline = "Lamu Cultural Festival Returns February 2026",
-        summary = "The iconic dhow races, Swahili cuisine and live taarab music are back for a week-long celebration.",
-        timeAgo = "2d ago"
-    ),
-    NewsItem(
-        tag = "Offer",
-        tagColor = Color(0xFFFF9800),
-        headline = "Maasai Mara Lodges Slash Prices for Green Season",
-        summary = "Several top lodges including Angama and &Beyond are offering up to 40% discounts during low season.",
-        timeAgo = "3d ago"
-    ),
-    NewsItem(
-        tag = "New Attraction",
-        tagColor = Color(0xFF4CAF50),
-        headline = "Karura Forest Adds New Cycling Trails",
-        summary = "Nairobi's urban forest has expanded its network with 8km of new dedicated mountain biking paths.",
-        timeAgo = "4d ago"
-    ),
+// ══════════════════════════════════════════════════════════════════════════════
+// Travel News: API models, network client, repository, view model
+// ══════════════════════════════════════════════════════════════════════════════
+
+// ── Currents API response models ────────────────────────────────────────────
+// https://currentsapi.services/en/docs/search
+
+private data class CurrentsResponse(
+    val status: String,
+    val news: List<CurrentsArticle> = emptyList(),
+    val page: Int = 1
 )
 
-// ── Shared Drawer Content ─────────────────────────────────────────────────────
-// A single composable used by every screen so the drawer is always consistent.
+private data class CurrentsArticle(
+    val id: String?,
+    val title: String?,
+    val description: String?,
+    val url: String?,
+    val author: String?,
+    val image: String?,
+    val language: String?,
+    val category: List<String> = emptyList(),
+    val published: String? // e.g. "2026-07-17 09:30:00 +0000"
+)
+
+// ── Retrofit interface ───────────────────────────────────────────────────────
+
+private interface CurrentsApi {
+    // v1 is the stable path; v2 exists for canonical categories + cursor pagination
+    // https://currentsapi.services/en/docs/search
+    @GET("v1/search")
+    suspend fun searchNews(
+        @Query("apiKey") apiKey: String,
+        @Query("keywords") keywords: String = "Kenya tourism OR Kenya travel OR Kenya safari OR Nairobi hotel",
+        @Query("language") language: String = "en",
+        @Query("page_size") pageSize: Int = 15
+    ): CurrentsResponse
+}
+
+// ── Network client ───────────────────────────────────────────────────────────
+
+private object CurrentsApiClient {
+    private val okHttpClient: OkHttpClient by lazy {
+        val logging = HttpLoggingInterceptor().apply {
+            level = HttpLoggingInterceptor.Level.BASIC
+        }
+        OkHttpClient.Builder()
+            .addInterceptor(logging)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
+    val api: CurrentsApi by lazy {
+        Retrofit.Builder()
+            .baseUrl("https://api.currentsapi.services/")
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(CurrentsApi::class.java)
+    }
+}
+
+// ── Repository: fetch + map into NewsItem ────────────────────────────────────
+
+class NewsRepository(private val apiKey: String) {
+
+    suspend fun fetchTravelNews(): List<NewsItem> {
+        val response = CurrentsApiClient.api.searchNews(apiKey = apiKey)
+        return response.news
+            .filter { !it.title.isNullOrBlank() }
+            .map { it.toNewsItem() }
+    }
+
+    private fun CurrentsArticle.toNewsItem(): NewsItem {
+        val (tag, color) = classify(title.orEmpty(), description.orEmpty(), category)
+        return NewsItem(
+            tag = tag,
+            tagColor = color,
+            headline = title.orEmpty(),
+            summary = description?.take(140).orEmpty(),
+            timeAgo = published?.let { timeAgoFrom(it) } ?: "recently"
+        )
+    }
+
+    /**
+     * Currents gives us a category array, but its taxonomy (e.g. "lifestyle_leisure",
+     * "society") doesn't map cleanly onto our promo-style tags, so we still lean on
+     * keyword matching first and only fall back to category as a last resort.
+     */
+    private fun classify(title: String, description: String, categories: List<String>): Pair<String, Color> {
+        val text = "$title $description".lowercase()
+        return when {
+            listOf("% off", "discount", "deal", "offer", "package").any { it in text } ->
+                "Offer" to Color(0xFFFF9800)
+            listOf("opens", "new hotel", "resort", "lodge").any { it in text } ->
+                "New Hotel" to Color(0xFF2196F3)
+            listOf("festival", "event", "returns", "upcoming", "season").any { it in text } ->
+                "Upcoming" to Color(0xFF9C27B0)
+            listOf("new attraction", "opens", "launch", "unveils").any { it in text } ->
+                "New Attraction" to Color(0xFF4CAF50)
+            categories.contains("lifestyle_leisure") -> "Upcoming" to Color(0xFF9C27B0)
+            else -> "News" to Color(0xFF607D8B)
+        }
+    }
+
+    /**
+     * Currents timestamps look like "2026-07-17 09:30:00 +0000" -- not strict ISO-8601,
+     * so we parse with an explicit pattern instead of ZonedDateTime.parse's default.
+     */
+    private val publishedFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss Z")
+
+    private fun timeAgoFrom(timestamp: String): String {
+        return try {
+            val published = ZonedDateTime.parse(timestamp, publishedFormatter)
+            val minutes = ChronoUnit.MINUTES.between(published, ZonedDateTime.now(published.zone))
+            when {
+                minutes < 60 -> "${minutes}m ago"
+                minutes < 1440 -> "${minutes / 60}h ago"
+                else -> "${minutes / 1440}d ago"
+            }
+        } catch (e: Exception) {
+            "recently"
+        }
+    }
+}
+
+// ── ViewModel ─────────────────────────────────────────────────────────────────
+
+sealed class NewsUiState {
+    data object Loading : NewsUiState()
+    data class Success(val items: List<NewsItem>) : NewsUiState()
+    data class Error(val message: String) : NewsUiState()
+}
+
+class NewsViewModel(
+    private val repository: NewsRepository = NewsRepository(apiKey = BuildConfig.CURRENTS_API_KEY)
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow<NewsUiState>(NewsUiState.Loading)
+    val uiState: StateFlow<NewsUiState> = _uiState.asStateFlow()
+
+    init {
+        loadNews()
+    }
+
+    fun loadNews() {
+        viewModelScope.launch {
+            _uiState.value = NewsUiState.Loading
+            _uiState.value = try {
+                NewsUiState.Success(repository.fetchTravelNews())
+            } catch (e: Exception) {
+                NewsUiState.Error(e.message ?: "Couldn't load travel news")
+            }
+        }
+    }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// Shared Drawer Content
+// ══════════════════════════════════════════════════════════════════════════════
 
 @Composable
 fun ZuruDrawerContent(
@@ -201,12 +331,12 @@ fun ZuruDrawerContent(
                 selected = currentRoute == ROUT_DISCOVER,
                 onClick = { navigate(ROUT_DISCOVER) }
             )
-            // ── Receipts (new) ────────────────────────────────────────────────
+            // ── Bookings ─────────────────────────────────────────────────────
             DrawerItem(
-                icon = Icons.Default.Done,           // receipt-style checkmark icon
-                label = "Receipts",
-                selected = currentRoute == ROUT_RECEIPTS,
-                onClick = { navigate(ROUT_RECEIPTS) }
+                icon = Icons.Default.Done,
+                label = "Bookings",
+                selected = currentRoute == ROUT_BOOKINGS,
+                onClick = { navigate(ROUT_BOOKINGS) }
             )
         }
 
@@ -221,8 +351,6 @@ fun ZuruDrawerContent(
         )
     }
 }
-
-// ── Drawer item helper ────────────────────────────────────────────────────────
 
 @Composable
 private fun DrawerItem(
@@ -244,7 +372,9 @@ private fun DrawerItem(
     )
 }
 
-// ── Quick Action Button ────────────────────────────────────────────────────────
+// ══════════════════════════════════════════════════════════════════════════════
+// Reusable cards
+// ══════════════════════════════════════════════════════════════════════════════
 
 @Composable
 fun QuickActionButton(action: QuickAction, onClick: () -> Unit) {
@@ -275,8 +405,6 @@ fun QuickActionButton(action: QuickAction, onClick: () -> Unit) {
         )
     }
 }
-
-// ── Popular Destination Card ───────────────────────────────────────────────────
 
 @Composable
 fun PopularCard(destination: PopularDestination) {
@@ -314,8 +442,6 @@ fun PopularCard(destination: PopularDestination) {
         }
     }
 }
-
-// ── News Card ─────────────────────────────────────────────────────────────────
 
 @Composable
 fun NewsCard(item: NewsItem) {
@@ -363,7 +489,64 @@ fun SmartRecommendationCard() {
     }
 }
 
-// ── Home Screen ───────────────────────────────────────────────────────────────
+@Composable
+private fun TravelNewsSection(newsViewModel: NewsViewModel = viewModel()) {
+    val uiState by newsViewModel.uiState.collectAsState()
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Travel News", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Notifications, null, tint = zurublue, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Live", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = zurublue)
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+
+    when (val state = uiState) {
+        is NewsUiState.Loading -> {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(150.dp).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = zurublue)
+            }
+        }
+        is NewsUiState.Error -> {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Text("Couldn't load travel news right now.", fontSize = 12.sp, color = Color.Gray)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { newsViewModel.loadNews() }) {
+                    Text("Retry", color = zurublue)
+                }
+            }
+        }
+        is NewsUiState.Success -> {
+            if (state.items.isEmpty()) {
+                Text(
+                    "No travel news right now — check back soon.",
+                    fontSize = 12.sp,
+                    color = Color.Gray,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            } else {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(state.items) { NewsCard(it) }
+                }
+            }
+        }
+    }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// Home Screen
+// ══════════════════════════════════════════════════════════════════════════════
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -493,24 +676,7 @@ fun HomeScreen(
                     }
                 }
 
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Travel News", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Notifications, null, tint = zurublue, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Live", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = zurublue)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(newsItems) { NewsCard(it) }
-                    }
-                }
+                item { TravelNewsSection() }
             }
         }
     }

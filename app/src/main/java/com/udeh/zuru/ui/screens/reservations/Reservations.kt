@@ -562,7 +562,10 @@ fun ReservationsScreen(navController: NavController, hotel: Hotel = hotelList[0]
                     PriceBreakdownCard(pricePerNight = pricePerNight, nights = nights, guests = guests)
                     Spacer(Modifier.height(20.dp))
                     Button(
-                        onClick = { navController.navigate(ROUT_PAYMENT) },
+                        onClick = {
+                            val index = hotelList.indexOf(hotel)
+                            navController.navigate("$ROUT_PAYMENT/$index/$nights/$guests")
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)

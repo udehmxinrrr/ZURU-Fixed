@@ -9,6 +9,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.ValueEventListener
+
+// ── New: state for the full bookings list ──────────────────────────────────
+sealed class BookingsState {
+    object Loading : BookingsState()
+    data class Success(val bookings: List<ReservationModel>) : BookingsState()
+    data class Error(val message: String) : BookingsState()
+}
 
 sealed class SaveState {
     object Idle : SaveState()
@@ -18,6 +28,39 @@ sealed class SaveState {
 }
 
 class ReservationViewModel : ViewModel() {
+
+    private val _bookingsState = MutableStateFlow<BookingsState>(BookingsState.Loading)
+    val bookingsState: StateFlow<BookingsState> = _bookingsState.asStateFlow()
+
+    private var bookingsListener: ValueEventListener? = null
+
+    // ── New: real-time listener for ALL hotel bookings ──────────────────────
+    fun fetchAllReservations() {
+        // Avoid stacking duplicate listeners if this is called more than once
+        bookingsListener?.let { db.removeEventListener(it) }
+
+        _bookingsState.value = BookingsState.Loading
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val bookings = snapshot.children
+                    .mapNotNull { it.getValue(ReservationModel::class.java) }
+                    .sortedByDescending { it.timestampMillis }
+                _bookingsState.value = BookingsState.Success(bookings)
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                _bookingsState.value = BookingsState.Error(error.message)
+            }
+        }
+        db.addValueEventListener(listener)
+        bookingsListener = listener
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        bookingsListener?.let { db.removeEventListener(it) }
+    }
+
 
     private val db = FirebaseDatabase.getInstance().getReference("reservations")
 

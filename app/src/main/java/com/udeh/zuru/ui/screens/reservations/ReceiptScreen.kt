@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -46,14 +47,11 @@ fun ReceiptScreen(
     val saveState by viewModel.saveState.collectAsState()
 
     // Only fetch from Firebase if we don't already have the reservation in state.
-    // When navigating directly from ReservationsScreen the state is already Success,
-    // so no network call is needed. When navigating from the Receipts drawer item
-    // (no ID) or a deep link, we fetch it.
     LaunchedEffect(reservationId) {
         val current = saveState
         val alreadyLoaded = current is SaveState.Success &&
                 current.reservation.id == reservationId
-        if (!alreadyLoaded) {
+        if (!alreadyLoaded && reservationId.isNotBlank()) {
             viewModel.fetchReservation(reservationId)
         }
     }
@@ -101,6 +99,32 @@ fun ReceiptScreen(
         ) { paddingValues ->
 
             when {
+                // ── No reservation ID given at all (e.g. plain "receipts" route) ──
+                reservationId.isBlank() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(paddingValues),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "No booking selected",
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                fontSize = 14.sp
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            Button(
+                                onClick = { navController.navigate(ROUT_HOME) },
+                                colors = ButtonDefaults.buttonColors(containerColor = zurublue),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Back to Home", color = Color.White)
+                            }
+                        }
+                    }
+                }
+
                 // ── Loading ───────────────────────────────────────────────────
                 saveState is SaveState.Loading || saveState is SaveState.Idle -> {
                     Box(

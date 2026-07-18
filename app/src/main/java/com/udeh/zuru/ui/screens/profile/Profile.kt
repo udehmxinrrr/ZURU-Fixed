@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -127,6 +128,7 @@ fun ProfileScreen(
 ) {
     val user by userViewModel.user.collectAsState()
     val isUploadingPhoto by userViewModel.isUploadingPhoto.collectAsState()
+    val uriHandler = LocalUriHandler.current
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -372,13 +374,13 @@ fun ProfileScreen(
                             icon = Icons.Default.Edit,
                             label = "Edit Profile",
                             subtitle = "Update your personal info",
-                            onClick = { }
+                            onClick = { navController.navigate(ROUT_EDIT_PROFILE) }
                         )
                         ProfileMenuRow(
                             icon = Icons.Default.CardTravel,
                             label = "My Bookings",
                             subtitle = "View your upcoming trips",
-                            onClick = { }
+                            onClick = { navController.navigate(ROUT_BOOKINGS) }
                         )
                         ProfileMenuRow(
                             icon = Icons.Default.Notifications,
@@ -397,8 +399,9 @@ fun ProfileScreen(
                         )
                         ProfileMenuRow(
                             icon = Icons.Default.Payment,
-                            label = "Payment Methods",
-                            onClick = { }
+                            label = "Add Payment Method",
+                            subtitle = "Save M-Pesa or a card for faster checkout",
+                            onClick = { navController.navigate(ROUT_ADD_PAYMENT_METHOD) }
                         )
                     }
                 }
@@ -411,19 +414,19 @@ fun ProfileScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ProfileMenuRow(
-                            icon = Icons.AutoMirrored.Filled.Help, // ← fixed deprecated
+                            icon = Icons.AutoMirrored.Filled.Help,
                             label = "Help & Support",
-                            onClick = { }
+                            onClick = { navController.navigate(ROUT_HELP_SUPPORT) }
                         )
                         ProfileMenuRow(
                             icon = Icons.Default.Lock,
                             label = "Privacy & Security",
-                            onClick = { }
+                            onClick = { navController.navigate(ROUT_PRIVACY_SECURITY) }
                         )
                         ProfileMenuRow(
                             icon = Icons.Default.Info,
                             label = "About Zuru",
-                            onClick = { }
+                            onClick = { uriHandler.openUri(ZURU_WEBSITE_URL) }
                         )
                     }
                 }
@@ -447,6 +450,7 @@ fun ProfileScreen(
 }
 
 @Preview(showBackground = true)
+
 @Composable
 fun ProfileScreenPreview() {
     ProfileScreen(rememberNavController())

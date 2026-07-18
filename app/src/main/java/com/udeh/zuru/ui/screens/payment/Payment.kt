@@ -20,15 +20,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.udeh.zuru.navigation.*
+import com.udeh.zuru.ui.screens.hotels.Hotel
+import com.udeh.zuru.ui.screens.hotels.hotelList
+import com.udeh.zuru.ui.screens.reservations.ReservationViewModel
+import com.udeh.zuru.ui.screens.reservations.SaveState
 import com.udeh.zuru.ui.theme.paygreen
 import com.udeh.zuru.ui.theme.zurublue
 import kotlinx.coroutines.launch
-
-
-// ── 1. Payment method data — easy to add/remove options here ─────────────────
 
 data class PaymentMethod(
     val id: String,
@@ -39,104 +41,23 @@ data class PaymentMethod(
 )
 
 val paymentMethods = listOf(
-    PaymentMethod(
-        id = "M-Pesa",
-        name = "M-Pesa",
-        description = "Pay instantly via Safaricom M-Pesa",
-        icon = Icons.Default.Phone,
-        color = Color(0xFF4CAF50)
-    ),
-    PaymentMethod(
-        id = "KCB",
-        name = "KCB",
-        description = "Pay with KCB",
-        icon = Icons.Default.AccountBox,
-        color = Color(0xFF09570C)
-    ),
-    PaymentMethod(
-        id = "absa",
-        name = "Absa",
-        description = "Pay with Absa",
-        icon = Icons.Default.AccountBox,
-        color = Color(0xFFE80E0E)
-    ),
-    PaymentMethod(
-        id = "stanbic",
-        name = "Stanbic Bank",
-        description = "Pay with Stanbic Bank",
-        icon = Icons.Default.AccountBox,
-        color = Color(0xFF1582D9)
-    ),
-    PaymentMethod(
-        id = "cooperative",
-        name = "Cooperative",
-        description = "Pay with Cooperative Bank",
-        icon = Icons.Default.AccountBox,
-        color = Color(0xFF0E7213)
-    ),
-    PaymentMethod(
-        id = "equity",
-        name = "Equity Bank",
-        description = "Pay with Equity Bank",
-        icon = Icons.Default.AccountBox,
-        color = Color(0xFF573506)
-    ),
-    PaymentMethod(
-        id = "icealionbank",
-        name = "ICEA Lion Bank",
-        description = "Pay with ICEA Lion Bank",
-        icon = Icons.Default.AccountBox,
-        color = Color(0xFF253EC5)
-    ),
-    PaymentMethod(
-        id = "otherbanks",
-        name = "Other Banks",
-        description = "Direct transfer from your bank account",
-        icon = Icons.Default.AccountBox,
-        color = Color(0xFF7B1FA2)
-    ),
-    PaymentMethod(
-        id = "mastercard",
-        name = "Masterard",
-        description = "Pay with Mastercard",
-        icon = Icons.Default.CheckCircle,
-        color = Color(0xFFD9850D)
-    ),
-    PaymentMethod(
-        id = "visa",
-        name = "Visa",
-        description = "Pay with Visa",
-        icon = Icons.Default.CheckCircle,
-        color = Color(0xFF1565C0)
-    ),
-    PaymentMethod(
-        id = "paypal",
-        name = "PayPal",
-        description = "Pay securely with your PayPal account",
-        icon = Icons.Default.AccountCircle,
-        color = Color(0xFF0288D1)
-    ),
-    PaymentMethod(
-        id = "cash",
-        name = "Pay on Arrival",
-        description = "Cash payment at the hotel / lodge",
-        icon = Icons.Default.Home,
-        color = Color(0xFFFF8F00)
-    )
+    PaymentMethod("M-Pesa", "M-Pesa", "Pay instantly via Safaricom M-Pesa", Icons.Default.Phone, Color(0xFF4CAF50)),
+    PaymentMethod("KCB", "KCB", "Pay with KCB", Icons.Default.AccountBox, Color(0xFF09570C)),
+    PaymentMethod("absa", "Absa", "Pay with Absa", Icons.Default.AccountBox, Color(0xFFE80E0E)),
+    PaymentMethod("stanbic", "Stanbic Bank", "Pay with Stanbic Bank", Icons.Default.AccountBox, Color(0xFF1582D9)),
+    PaymentMethod("cooperative", "Cooperative", "Pay with Cooperative Bank", Icons.Default.AccountBox, Color(0xFF0E7213)),
+    PaymentMethod("equity", "Equity Bank", "Pay with Equity Bank", Icons.Default.AccountBox, Color(0xFF573506)),
+    PaymentMethod("icealionbank", "ICEA Lion Bank", "Pay with ICEA Lion Bank", Icons.Default.AccountBox, Color(0xFF253EC5)),
+    PaymentMethod("otherbanks", "Other Banks", "Direct transfer from your bank account", Icons.Default.AccountBox, Color(0xFF7B1FA2)),
+    PaymentMethod("mastercard", "Mastercard", "Pay with Mastercard", Icons.Default.CheckCircle, Color(0xFFD9850D)),
+    PaymentMethod("visa", "Visa", "Pay with Visa", Icons.Default.CheckCircle, Color(0xFF1565C0)),
+    PaymentMethod("paypal", "PayPal", "Pay securely with your PayPal account", Icons.Default.AccountCircle, Color(0xFF0288D1)),
+    PaymentMethod("cash", "Pay on Arrival", "Cash payment at the hotel / lodge", Icons.Default.Home, Color(0xFFFF8F00))
 )
 
-
-// ── 2. Single payment option tile ─────────────────────────────────────────────
-
 @Composable
-fun PaymentMethodTile(
-    method: PaymentMethod,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
+fun PaymentMethodTile(method: PaymentMethod, isSelected: Boolean, onClick: () -> Unit) {
     val isDark = isSystemInDarkTheme()
-
-    // Background and border animate based on selection
     val bgColor = if (isSelected) method.color.copy(alpha = 0.10f)
     else if (isDark) Color(0xFF1A1A1A) else Color(0xFFF5F7FF)
     val borderColor = if (isSelected) method.color else method.color.copy(alpha = 0.25f)
@@ -152,8 +73,6 @@ fun PaymentMethodTile(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-
-        // Icon box
         Box(
             modifier = Modifier
                 .size(46.dp)
@@ -161,152 +80,130 @@ fun PaymentMethodTile(
                 .background(method.color.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = method.icon,
-                contentDescription = method.name,
-                tint = method.color,
-                modifier = Modifier.size(24.dp)
-            )
+            Icon(method.icon, contentDescription = method.name, tint = method.color, modifier = Modifier.size(24.dp))
         }
-
         Spacer(Modifier.width(14.dp))
-
-        // Name and description
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = method.name,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = method.description,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-            )
+            Text(method.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(method.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
         }
-
-        // Selection indicator
-        RadioButton(
-            selected = isSelected,
-            onClick = onClick,
-            colors = RadioButtonDefaults.colors(selectedColor = method.color)
-        )
+        RadioButton(selected = isSelected, onClick = onClick, colors = RadioButtonDefaults.colors(selectedColor = method.color))
     }
 }
 
-
-// ── 3. Payment Screen ─────────────────────────────────────────────────────────
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PaymentScreen(navController: NavController) {
-
-    val isDark = isSystemInDarkTheme()
+fun PaymentScreen(
+    navController: NavController,
+    hotel: Hotel = hotelList[0],
+    nights: Int = 1,
+    guests: Int = 1,
+    viewModel: ReservationViewModel = viewModel()
+) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    // Tracks which payment method the user has selected
     var selectedMethodId by remember { mutableStateOf("M-Pesa") }
-
-    // Controls the confirmation dialog
     var showConfirmDialog by remember { mutableStateOf(false) }
+    var pendingConfirm by remember { mutableStateOf(false) }
 
-    // Confirmation dialog
+    val saveState by viewModel.saveState.collectAsState()
+
+    val pricePerNight = hotel.pricePerNight
+        .replace("KES ", "")
+        .replace(",", "")
+        .trim()
+        .toIntOrNull() ?: 0
+
+    // Watches the save operation and only opens the confirmation dialog
+    // once the write to Firebase has actually succeeded.
+    LaunchedEffect(saveState) {
+        if (pendingConfirm && saveState is SaveState.Success) {
+            showConfirmDialog = true
+            pendingConfirm = false
+        }
+    }
+
     if (showConfirmDialog) {
         val selectedMethod = paymentMethods.firstOrNull { it.id == selectedMethodId } ?: return
         AlertDialog(
             onDismissRequest = { showConfirmDialog = false },
-            icon = {
-                Icon(
-                    Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    tint = selectedMethod.color,
-                    modifier = Modifier.size(32.dp)
-                )
-            },
+            icon = { Icon(Icons.Default.CheckCircle, contentDescription = null, tint = selectedMethod.color, modifier = Modifier.size(32.dp)) },
             title = { Text("Payment Confirmed!", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Your payment via ${selectedMethod.name} has been processed successfully.\n\n" +
-                            "A receipt will be sent to your registered contact.",
+                            "Your booking is now saved and will appear in your Bookings.",
                     lineHeight = 20.sp
                 )
             },
             confirmButton = {
                 Button(
-                    onClick = { showConfirmDialog = false; navController.navigate(ROUT_HOME) },
+                    onClick = {
+                        showConfirmDialog = false
+                        viewModel.resetState()
+                        navController.navigate(ROUT_BOOKINGS)
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = zurublue),
                     shape = RoundedCornerShape(12.dp)
-                ) { Text("Back to Home", color = Color.White) }
+                ) { Text("View Bookings", color = Color.White) }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirmDialog = false }) {
-                    Text("Cancel")
-                }
+                TextButton(onClick = {
+                    showConfirmDialog = false
+                    viewModel.resetState()
+                    navController.navigate(ROUT_HOME)
+                }) { Text("Home") }
             }
         )
     }
 
-    // ── Drawer wraps the Scaffold ─────────────────────────────────────────────
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet {
                 Spacer(Modifier.height(24.dp))
-                Text(
-                    "Zuru",
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = zurublue,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                )
+                Text("Zuru", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = zurublue,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Person, null, tint = zurublue) },
-                    label = { Text("Profile", color = zurublue) },
-                    selected = false,
+                    label = { Text("Profile", color = zurublue) }, selected = false,
                     onClick = { scope.launch { drawerState.close() }; navController.navigate(ROUT_PROFILE) }
                 )
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Home, null, tint = zurublue) },
-                    label = { Text("Home", color = zurublue) },
-                    selected = false,
+                    label = { Text("Home", color = zurublue) }, selected = false,
                     onClick = { scope.launch { drawerState.close() }; navController.navigate(ROUT_HOME) }
                 )
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Home, null, tint = zurublue) },
-                    label = { Text("Hotels", color = zurublue) },
-                    selected = false,
+                    label = { Text("Hotels", color = zurublue) }, selected = false,
                     onClick = { scope.launch { drawerState.close() }; navController.navigate(ROUT_HOTELS) }
                 )
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Star, null, tint = zurublue) },
-                    label = { Text("Tour with Zuru", color = zurublue) },
-                    selected = false,
+                    label = { Text("Tour with Zuru", color = zurublue) }, selected = false,
                     onClick = { scope.launch { drawerState.close() }; navController.navigate(ROUT_TOURWITHZURU) }
                 )
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.LocationOn, null, tint = zurublue) },
-                    label = { Text("Maps", color = zurublue) },
-                    selected = false,
+                    label = { Text("Maps", color = zurublue) }, selected = false,
                     onClick = { scope.launch { drawerState.close() }; navController.navigate(ROUT_MAPS) }
                 )
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Person, null, tint = zurublue) },
-                    label = { Text("Tourers", color = zurublue) },
-                    selected = false,
+                    label = { Text("Tourers", color = zurublue) }, selected = false,
                     onClick = { scope.launch { drawerState.close() }; navController.navigate(ROUT_TOURERS) }
                 )
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Search, null, tint = zurublue) },
-                    label = { Text("Discover", color = zurublue) },
-                    selected = false,
+                    label = { Text("Discover", color = zurublue) }, selected = false,
                     onClick = { scope.launch { drawerState.close() }; navController.navigate(ROUT_DISCOVER) }
                 )
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Close, null, tint = Color.Red) },
-                    label = { Text("Logout", color = Color.Red) },
-                    selected = false,
+                    label = { Text("Logout", color = Color.Red) }, selected = false,
                     onClick = { scope.launch { drawerState.close() }; navController.navigate(ROUT_LOGIN) }
                 )
             }
@@ -316,13 +213,8 @@ fun PaymentScreen(navController: NavController) {
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(
-                            "Hotel Payment",
-                            color = zurublue,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 4.dp)
-                        )
+                        Text("Hotel Payment", color = zurublue, fontSize = 26.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 4.dp))
                     },
                     navigationIcon = {
                         IconButton(onClick = { navController.popBackStack() }) {
@@ -333,32 +225,22 @@ fun PaymentScreen(navController: NavController) {
                 )
             }
         ) { paddingValues ->
-
             LazyColumn(
-                modifier = Modifier
-                    .padding(paddingValues)
-                    .fillMaxSize(),
+                modifier = Modifier.padding(paddingValues).fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 32.dp)
             ) {
-
-                // ── Header text ───────────────────────────────────────────────
                 item {
                     Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                        Text(
-                            text = "Choose Payment Method",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Text("Choose Payment Method", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Select how you'd like to complete your booking",
+                            "Select how you'd like to complete your booking",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                         )
                     }
                 }
 
-                // ── Payment method tiles — one per option ─────────────────────
                 items(paymentMethods.size) { index ->
                     val method = paymentMethods[index]
                     PaymentMethodTile(
@@ -368,11 +250,30 @@ fun PaymentScreen(navController: NavController) {
                     )
                 }
 
-                // ── Confirm Payment + Back to Home buttons ────────────────────────────────
                 item {
-                    Spacer(Modifier.height(140.dp))
+                    if (saveState is SaveState.Error) {
+                        Text(
+                            text = "Couldn't save your booking: ${(saveState as SaveState.Error).message}",
+                            color = Color.Red,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.height(100.dp))
                     Button(
-                        onClick = { showConfirmDialog = true },
+                        onClick = {
+                            viewModel.saveReservation(
+                                hotelName = hotel.name,
+                                hotelImageRes = hotel.imageRes,
+                                pricePerNight = pricePerNight,
+                                nights = nights,
+                                guests = guests,
+                                paymentMethod = selectedMethodId
+                            )
+                            pendingConfirm = true
+                        },
+                        enabled = saveState !is SaveState.Loading,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 90.dp)
@@ -380,12 +281,11 @@ fun PaymentScreen(navController: NavController) {
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = paygreen)
                     ) {
-                        Text(
-                            text = "Confirm Payment",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
+                        if (saveState is SaveState.Loading) {
+                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text("Confirm Payment", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     Button(
@@ -397,12 +297,7 @@ fun PaymentScreen(navController: NavController) {
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = zurublue)
                     ) {
-                        Text(
-                            text = "Home",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
+                        Text("Home", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                     Spacer(Modifier.height(16.dp))
                 }
@@ -410,8 +305,6 @@ fun PaymentScreen(navController: NavController) {
         }
     }
 }
-
-
 
 @Preview(showBackground = true)
 @Composable

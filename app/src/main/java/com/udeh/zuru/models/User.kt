@@ -6,6 +6,7 @@ data class User(
     val password: String = "",
     val uid: String = "",
     val role: String = "",
-    val photoUrl: String = ""
-
+    val photoUrl: String = "",
+    val location: String = "",
+    val phoneNumber: String = ""
 )
