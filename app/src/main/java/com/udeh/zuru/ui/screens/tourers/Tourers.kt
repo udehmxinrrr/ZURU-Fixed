@@ -38,29 +38,30 @@ data class TourCompany(
     val rating: Float,
     val reviewCount: Int,
     val reviews: List<String>,
-    val specialty: String
+    val specialty: String,
+    val pricePerPerson: Int
 )
 
 val tourCompanies = listOf(
-    TourCompany("Abercrombie & Kent Kenya", R.drawable.abercrombie, 4.9f, 3200, listOf("Absolutely world-class service", "Our guide knew every animal by name"), "Luxury safaris"),
-    TourCompany("Gamewatchers Safaris", R.drawable.gamewatchers, 4.8f, 2100, listOf("Best value luxury safari", "Superb camp locations in the Mara"), "Eco-friendly safaris"),
-    TourCompany("Micato Safaris", R.drawable.micato, 4.9f, 1800, listOf("Once-in-a-lifetime experience", "Flawless organisation from start to finish"), "Ultra-luxury safaris"),
-    TourCompany("Basecamp Explorer", R.drawable.basecamp, 4.8f, 1100, listOf("Deeply committed to conservation", "Authentic Maasai cultural experiences"), "Community safaris"),
-    TourCompany("Axis Africa Safari", R.drawable.axisafrica, 4.6f, 980, listOf("Thrilling white-water rafting add-ons", "Adventure and wildlife perfectly combined"), "Adventure safaris"),
-    TourCompany("Kichwa Tembo Safaris", R.drawable.kichwatembo, 4.7f, 870, listOf("Prime location in the Mara Triangle", "Incredible big cat sightings daily"), "Wildlife safaris"),
-    TourCompany("Offbeat Safaris", R.drawable.offbeat, 4.8f, 760, listOf("Walking and horseback safaris are superb", "Small groups make it very personal"), "Walking safaris"),
-    TourCompany("Cheli & Peacock", R.drawable.cheliandpeacock, 4.9f, 690, listOf("The most knowledgeable guides we've had", "Remote camps with zero crowds"), "Exclusive safaris"),
-    TourCompany("African Horizons", R.drawable.africanhorizons, 4.6f, 640, listOf("Great mid-range option", "Very professional and punctual team"), "Mid-range safaris"),
-    TourCompany("Serian Safaris", R.drawable.seriansafaris, 4.9f, 580, listOf("Intimate camp experience", "Night game drives were magical"), "Boutique safaris"),
-    TourCompany("Let's Go Travel Kenya", R.drawable.letsgotravel, 4.5f, 1900, listOf("Excellent budget packages", "Good for solo travellers"), "Budget safaris"),
-    TourCompany("Origins Safaris", R.drawable.originsafaris, 4.7f, 420, listOf("Hidden gem — highly underrated", "Private conservancy access is unbeatable"), "Conservancy safaris"),
-    TourCompany("Porini Safari Camps", R.drawable.porinisafaris, 4.8f, 510, listOf("Fantastic community-run camps", "Very sustainable approach to tourism"), "Community safaris"),
-    TourCompany("Expedition Maasai Safaris", R.drawable.expeditionmaasai, 4.8f, 1300, listOf("Legendary name in the Mara", "Classic safari atmosphere, perfectly executed"), "Classic safaris"),
-    TourCompany("Aanika Karibu Safaris", R.drawable.aanikakaribu, 4.9f, 390, listOf("Most exclusive safari we've done", "Three camps across the Mara ecosystem"), "Luxury mobile safaris"),
-    TourCompany("Natural World Kenya Safaris", R.drawable.naturalworld, 4.6f, 720, listOf("Great for families", "Guides are very patient with children"), "Family safaris"),
-    TourCompany("Aardvark Safaris", R.drawable.aardvarksafaris, 4.7f, 450, listOf("Mountain and safari combo was brilliant", "Mount Kenya trek was superbly guided"), "Mountain & safari combos"),
-    TourCompany("Grayton Safaris", R.drawable.graytonsafaris, 4.9f, 330, listOf("The most remote and wild camps in Kenya", "Truly off the beaten path"), "Remote wilderness safaris"),
-    TourCompany("Spirit of Kenya", R.drawable.spiritofkenya, 4.6f, 280, listOf("Excellent photography safaris", "Guide understood exactly what shots we needed"), "Photography safaris")
+    TourCompany("Abercrombie & Kent Kenya", R.drawable.abercrombie, 4.9f, 3200, listOf("Absolutely world-class service", "Our guide knew every animal by name"), "Luxury safaris", 185000),
+    TourCompany("Gamewatchers Safaris", R.drawable.gamewatchers, 4.8f, 2100, listOf("Best value luxury safari", "Superb camp locations in the Mara"), "Eco-friendly safaris", 95000),
+    TourCompany("Micato Safaris", R.drawable.micato, 4.9f, 1800, listOf("Once-in-a-lifetime experience", "Flawless organisation from start to finish"), "Ultra-luxury safaris", 240000),
+    TourCompany("Basecamp Explorer", R.drawable.basecamp, 4.8f, 1100, listOf("Deeply committed to conservation", "Authentic Maasai cultural experiences"), "Community safaris", 78000),
+    TourCompany("Axis Africa Safari", R.drawable.axisafrica, 4.6f, 980, listOf("Thrilling white-water rafting add-ons", "Adventure and wildlife perfectly combined"), "Adventure safaris", 68000),
+    TourCompany("Kichwa Tembo Safaris", R.drawable.kichwatembo, 4.7f, 870, listOf("Prime location in the Mara Triangle", "Incredible big cat sightings daily"), "Wildlife safaris", 110000),
+    TourCompany("Offbeat Safaris", R.drawable.offbeat, 4.8f, 760, listOf("Walking and horseback safaris are superb", "Small groups make it very personal"), "Walking safaris", 92000),
+    TourCompany("Cheli & Peacock", R.drawable.cheliandpeacock, 4.9f, 690, listOf("The most knowledgeable guides we've had", "Remote camps with zero crowds"), "Exclusive safaris", 210000),
+    TourCompany("African Horizons", R.drawable.africanhorizons, 4.6f, 640, listOf("Great mid-range option", "Very professional and punctual team"), "Mid-range safaris", 55000),
+    TourCompany("Serian Safaris", R.drawable.seriansafaris, 4.9f, 580, listOf("Intimate camp experience", "Night game drives were magical"), "Boutique safaris", 195000),
+    TourCompany("Let's Go Travel Kenya", R.drawable.letsgotravel, 4.5f, 1900, listOf("Excellent budget packages", "Good for solo travellers"), "Budget safaris", 32000),
+    TourCompany("Origins Safaris", R.drawable.originsafaris, 4.7f, 420, listOf("Hidden gem — highly underrated", "Private conservancy access is unbeatable"), "Conservancy safaris", 135000),
+    TourCompany("Porini Safari Camps", R.drawable.porinisafaris, 4.8f, 510, listOf("Fantastic community-run camps", "Very sustainable approach to tourism"), "Community safaris", 88000),
+    TourCompany("Expedition Maasai Safaris", R.drawable.expeditionmaasai, 4.8f, 1300, listOf("Legendary name in the Mara", "Classic safari atmosphere, perfectly executed"), "Classic safaris", 105000),
+    TourCompany("Aanika Karibu Safaris", R.drawable.aanikakaribu, 4.9f, 390, listOf("Most exclusive safari we've done", "Three camps across the Mara ecosystem"), "Luxury mobile safaris", 220000),
+    TourCompany("Natural World Kenya Safaris", R.drawable.naturalworld, 4.6f, 720, listOf("Great for families", "Guides are very patient with children"), "Family safaris", 72000),
+    TourCompany("Aardvark Safaris", R.drawable.aardvarksafaris, 4.7f, 450, listOf("Mountain and safari combo was brilliant", "Mount Kenya trek was superbly guided"), "Mountain & safari combos", 160000),
+    TourCompany("Grayton Safaris", R.drawable.graytonsafaris, 4.9f, 330, listOf("The most remote and wild camps in Kenya", "Truly off the beaten path"), "Remote wilderness safaris", 175000),
+    TourCompany("Spirit of Kenya", R.drawable.spiritofkenya, 4.6f, 280, listOf("Excellent photography safaris", "Guide understood exactly what shots we needed"), "Photography safaris", 98000)
 )
 
 // ── 2. Star rating row ────────────────────────────────────────────────────────
@@ -206,7 +207,10 @@ fun TourersScreen(navController: NavController) {
                 items(tourCompanies) { company ->
                     TourCompanyCard(
                         company = company,
-                        onWhereToClick = { navController.navigate(ROUT_TOURSPAYMENT) }
+                        onWhereToClick = {
+                            val index = tourCompanies.indexOf(company)
+                            navController.navigate("$ROUT_TOURSPAYMENT/$index")
+                        }
                     )
                 }
                 item { Spacer(Modifier.height(16.dp)) }

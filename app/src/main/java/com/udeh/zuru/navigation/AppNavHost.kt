@@ -28,6 +28,7 @@ import com.udeh.zuru.ui.screens.reservations.ReceiptScreen
 import com.udeh.zuru.ui.screens.reservations.ReservationsScreen
 import com.udeh.zuru.ui.screens.splashscreen.SplashScreen
 import com.udeh.zuru.ui.screens.tourers.TourersScreen
+import com.udeh.zuru.ui.screens.tourpayment.BookedTripsScreen
 import com.udeh.zuru.ui.screens.tourpayment.TourPaymentScreen
 import com.udeh.zuru.ui.screens.tourwithzuru.TourWithZuruScreen
 
@@ -54,7 +55,6 @@ fun AppNavHost(
         composable(ROUT_MAPS) { MapsScreen(navController) }
         composable(ROUT_TOURWITHZURU) { TourWithZuruScreen(navController) }
         composable(ROUT_TOURERS) { TourersScreen(navController) }
-        composable(ROUT_TOURSPAYMENT) { TourPaymentScreen(navController) }
 
         // ── Payment — plain fallback + the real hotel/nights/guests-aware route ──
         composable(ROUT_PAYMENT) {
@@ -98,6 +98,16 @@ fun AppNavHost(
         composable("$ROUT_RECEIPTS/{reservationId}") { backStackEntry ->
             val reservationId = backStackEntry.arguments?.getString("reservationId") ?: ""
             ReceiptScreen(navController = navController, reservationId = reservationId)
+        }
+        composable(
+            "$ROUT_TOURSPAYMENT/{companyIndex}",
+            arguments = listOf(navArgument("companyIndex") { type = NavType.IntType })
+        ) { backStackEntry ->
+            val companyIndex = backStackEntry.arguments?.getInt("companyIndex") ?: 0
+            TourPaymentScreen(navController, companyIndex)
+        }
+        composable(ROUT_BOOKEDTRIPS) {
+            BookedTripsScreen(navController)
         }
 
         // ── Destinations ──────────────────────────────────────────────────────

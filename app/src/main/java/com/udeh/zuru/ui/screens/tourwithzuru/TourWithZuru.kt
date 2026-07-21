@@ -222,7 +222,7 @@ fun TourWithZuruScreen(navController: NavController) {
                 item {
                     Spacer(Modifier.height(28.dp))
                     Button(
-                        onClick = { navController.navigate(ROUT_DISCOVER) },
+                        onClick = { navController.navigate(ROUT_TOURERS) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)

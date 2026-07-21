@@ -337,32 +337,6 @@ fun ProfileScreen(
                     }
                 }
 
-                // ── Stats card ────────────────────────────────────────────────
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 18.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = zurublue),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 20.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            StatChip("12", "Trips")
-                            Box(Modifier.width(1.dp).height(36.dp).background(Color.White.copy(alpha = 0.3f)))
-                            StatChip("5", "Reviews")
-                            Box(Modifier.width(1.dp).height(36.dp).background(Color.White.copy(alpha = 0.3f)))
-                            StatChip("8", "Saved")
-                        }
-                    }
-                }
-
                 // ── Account section ───────────────────────────────────────────
                 item { SectionHeader("Account") }
                 item {

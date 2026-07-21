@@ -58,6 +58,14 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
+import coil.compose.AsyncImage
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 // ── UI Data ───────────────────────────────────────────────────────────────────
 
@@ -68,7 +76,8 @@ data class NewsItem(
     val tagColor: Color,
     val headline: String,
     val summary: String,
-    val timeAgo: String
+    val timeAgo: String,
+    val imageUrl: String? = null
 )
 
 val featuredImages = listOf(
@@ -89,44 +98,98 @@ val popularDestinations = listOf(
 // Travel News: API models, network client, repository, view model
 // ══════════════════════════════════════════════════════════════════════════════
 
-// ── Currents API response models ────────────────────────────────────────────
-// https://currentsapi.services/en/docs/search
+// ── Wikipedia Geosearch response models ─────────────────────────────────────
+// https://www.mediawiki.org/wiki/API:Geosearch
 
-private data class CurrentsResponse(
-    val status: String,
-    val news: List<CurrentsArticle> = emptyList(),
-    val page: Int = 1
-)
-
-private data class CurrentsArticle(
-    val id: String?,
+private data class WikiGeoResponse(val query: WikiQuery?)
+private data class WikiQuery(val pages: List<WikiPage> = emptyList())
+private data class WikiPage(
+    val pageid: Int,
     val title: String?,
-    val description: String?,
-    val url: String?,
-    val author: String?,
-    val image: String?,
-    val language: String?,
-    val category: List<String> = emptyList(),
-    val published: String? // e.g. "2026-07-17 09:30:00 +0000"
+    val thumbnail: WikiThumbnail?
 )
+private data class WikiThumbnail(val source: String?)
 
 // ── Retrofit interface ───────────────────────────────────────────────────────
 
-private interface CurrentsApi {
-    // v1 is the stable path; v2 exists for canonical categories + cursor pagination
-    // https://currentsapi.services/en/docs/search
-    @GET("v1/search")
-    suspend fun searchNews(
-        @Query("apiKey") apiKey: String,
-        @Query("keywords") keywords: String = "Kenya tourism OR Kenya travel OR Kenya safari OR Nairobi hotel",
-        @Query("language") language: String = "en",
-        @Query("page_size") pageSize: Int = 15
-    ): CurrentsResponse
+private interface WikipediaApi {
+    @GET("w/api.php")
+    suspend fun geosearch(
+        @Query("ggscoord") coord: String,
+        @Query("action") action: String = "query",
+        @Query("generator") generator: String = "geosearch",
+        @Query("ggsradius") radius: Int = 20000,
+        @Query("ggslimit") limit: Int = 5,
+        @Query("prop") prop: String = "pageimages",
+        @Query("piprop") piprop: String = "thumbnail",
+        @Query("pithumbsize") thumbSize: Int = 500,
+        @Query("format") format: String = "json",
+        @Query("formatversion") formatVersion: Int = 2
+    ): WikiGeoResponse
 }
 
 // ── Network client ───────────────────────────────────────────────────────────
 
-private object CurrentsApiClient {
+private object WikipediaClient {
+    private val okHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                // Wikimedia's API etiquette asks for an identifying User-Agent on all requests
+                val request = chain.request().newBuilder()
+                    .header("User-Agent", "ZuruApp/1.0 (com.udeh.zuru)")
+                    .build()
+                chain.proceed(request)
+            }
+            .addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC })
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
+    val api: WikipediaApi by lazy {
+        Retrofit.Builder()
+            .baseUrl("https://en.wikipedia.org/")
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(WikipediaApi::class.java)
+    }
+}
+
+// ── NewsData.io response models ─────────────────────────────────────────────
+// https://newsdata.io/documentation
+
+private data class NewsDataResponse(
+    val status: String,
+    val totalResults: Int = 0,
+    val results: List<NewsDataArticle> = emptyList()
+)
+
+private data class NewsDataArticle(
+    val article_id: String?,
+    val title: String?,
+    val description: String?,
+    val link: String?,
+    val image_url: String?,
+    val category: List<String> = emptyList(),
+    val pubDate: String? // e.g. "2026-07-17 09:30:00" (UTC, no offset)
+)
+
+// ── Retrofit interface ───────────────────────────────────────────────────────
+
+private interface NewsDataApi {
+    @GET("api/1/latest")
+    suspend fun getNews(
+        @Query("apikey") apiKey: String,
+        @Query("q") query: String = "tourism",
+        @Query("country") country: String = "ke",
+        @Query("language") language: String = "en"
+    ): NewsDataResponse
+}
+
+// ── Network client ───────────────────────────────────────────────────────────
+
+private object NewsDataApiClient {
     private val okHttpClient: OkHttpClient by lazy {
         val logging = HttpLoggingInterceptor().apply {
             level = HttpLoggingInterceptor.Level.BASIC
@@ -138,13 +201,13 @@ private object CurrentsApiClient {
             .build()
     }
 
-    val api: CurrentsApi by lazy {
+    val api: NewsDataApi by lazy {
         Retrofit.Builder()
-            .baseUrl("https://api.currentsapi.services/")
+            .baseUrl("https://newsdata.io/")
             .client(okHttpClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
-            .create(CurrentsApi::class.java)
+            .create(NewsDataApi::class.java)
     }
 }
 
@@ -153,28 +216,24 @@ private object CurrentsApiClient {
 class NewsRepository(private val apiKey: String) {
 
     suspend fun fetchTravelNews(): List<NewsItem> {
-        val response = CurrentsApiClient.api.searchNews(apiKey = apiKey)
-        return response.news
+        val response = NewsDataApiClient.api.getNews(apiKey = apiKey)
+        return response.results
             .filter { !it.title.isNullOrBlank() }
             .map { it.toNewsItem() }
     }
 
-    private fun CurrentsArticle.toNewsItem(): NewsItem {
+    private fun NewsDataArticle.toNewsItem(): NewsItem {
         val (tag, color) = classify(title.orEmpty(), description.orEmpty(), category)
         return NewsItem(
             tag = tag,
             tagColor = color,
             headline = title.orEmpty(),
             summary = description?.take(140).orEmpty(),
-            timeAgo = published?.let { timeAgoFrom(it) } ?: "recently"
+            timeAgo = pubDate?.let { timeAgoFrom(it) } ?: "recently",
+            imageUrl = image_url?.takeIf { it.isNotBlank() }
         )
     }
 
-    /**
-     * Currents gives us a category array, but its taxonomy (e.g. "lifestyle_leisure",
-     * "society") doesn't map cleanly onto our promo-style tags, so we still lean on
-     * keyword matching first and only fall back to category as a last resort.
-     */
     private fun classify(title: String, description: String, categories: List<String>): Pair<String, Color> {
         val text = "$title $description".lowercase()
         return when {
@@ -186,27 +245,27 @@ class NewsRepository(private val apiKey: String) {
                 "Upcoming" to Color(0xFF9C27B0)
             listOf("new attraction", "opens", "launch", "unveils").any { it in text } ->
                 "New Attraction" to Color(0xFF4CAF50)
-            categories.contains("lifestyle_leisure") -> "Upcoming" to Color(0xFF9C27B0)
+            categories.contains("tourism") -> "Upcoming" to Color(0xFF9C27B0)
             else -> "News" to Color(0xFF607D8B)
         }
     }
 
     /**
-     * Currents timestamps look like "2026-07-17 09:30:00 +0000" -- not strict ISO-8601,
-     * so we parse with an explicit pattern instead of ZonedDateTime.parse's default.
+     * NewsData.io timestamps look like "2026-07-17 09:30:00" -- UTC with no offset,
+     * so we parse as a LocalDateTime and attach the UTC zone ourselves.
      */
-    private val publishedFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss Z")
+    private val publishedFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
     private fun timeAgoFrom(timestamp: String): String {
         return try {
-            val published = ZonedDateTime.parse(timestamp, publishedFormatter)
-            val minutes = ChronoUnit.MINUTES.between(published, ZonedDateTime.now(published.zone))
+            val published = LocalDateTime.parse(timestamp, publishedFormatter).atZone(ZoneOffset.UTC)
+            val minutes = ChronoUnit.MINUTES.between(published, ZonedDateTime.now(ZoneOffset.UTC))
             when {
                 minutes < 60 -> "${minutes}m ago"
                 minutes < 1440 -> "${minutes / 60}h ago"
                 else -> "${minutes / 1440}d ago"
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             "recently"
         }
     }
@@ -221,7 +280,7 @@ sealed class NewsUiState {
 }
 
 class NewsViewModel(
-    private val repository: NewsRepository = NewsRepository(apiKey = BuildConfig.CURRENTS_API_KEY)
+    private val repository: NewsRepository = NewsRepository(apiKey = BuildConfig.NEWSDATA_API_KEY)
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<NewsUiState>(NewsUiState.Loading)
@@ -242,7 +301,82 @@ class NewsViewModel(
         }
     }
 }
+data class FeaturedDestination(
+    val name: String,
+    val location: String,
+    val imageUrl: String?,
+    val fallbackImageRes: Int
+)
 
+private data class Anchor(val label: String, val lat: Double, val lon: Double, val fallbackImageRes: Int)
+
+private val kenyaAnchors = listOf(
+    Anchor("Nairobi", -1.286389, 36.817223, R.drawable.savannah),
+    Anchor("Maasai Mara", -1.4061, 35.0117, R.drawable.maasaimara),
+    Anchor("Diani Beach", -4.3167, 39.5833, R.drawable.kenyanbeach),
+    Anchor("Lake Naivasha", -0.7167, 36.4333, R.drawable.lakenaivasha),
+    Anchor("Mount Kenya", -0.1521, 37.3084, R.drawable.mountkenya),
+    Anchor("Amboseli", -2.6527, 37.2606, R.drawable.waterfall),
+)
+
+class FeaturedRepository {
+
+    suspend fun fetchDailyFeatured(): List<FeaturedDestination> = coroutineScope {
+        kenyaAnchors.map { anchor ->
+            async { fetchOne(anchor) }
+        }.awaitAll()
+    }
+
+    private suspend fun fetchOne(anchor: Anchor): FeaturedDestination {
+        return try {
+            val response = WikipediaClient.api.geosearch(coord = "${anchor.lat}|${anchor.lon}")
+            val pages = response.query?.pages.orEmpty()
+            val page = pages.firstOrNull { it.thumbnail?.source != null } ?: pages.firstOrNull()
+            ?: return fallback(anchor)
+
+            FeaturedDestination(
+                name = page.title?.takeIf { it.isNotBlank() } ?: anchor.label,
+                location = "Kenya",
+                imageUrl = page.thumbnail?.source,
+                fallbackImageRes = anchor.fallbackImageRes
+            )
+        } catch (_: Exception) {
+            fallback(anchor)
+        }
+    }
+
+    private fun fallback(anchor: Anchor) = FeaturedDestination(
+        name = anchor.label,
+        location = "Kenya",
+        imageUrl = null,
+        fallbackImageRes = anchor.fallbackImageRes
+    )
+}
+sealed class FeaturedUiState {
+    data object Loading : FeaturedUiState()
+    data class Success(val items: List<FeaturedDestination>) : FeaturedUiState()
+    data class Error(val message: String) : FeaturedUiState()
+}
+
+class FeaturedViewModel(
+    private val repository: FeaturedRepository = FeaturedRepository()
+) : ViewModel() {
+    private val _uiState = MutableStateFlow<FeaturedUiState>(FeaturedUiState.Loading)
+    val uiState: StateFlow<FeaturedUiState> = _uiState.asStateFlow()
+
+    init { load() }
+
+    fun load() {
+        viewModelScope.launch {
+            _uiState.value = FeaturedUiState.Loading
+            _uiState.value = try {
+                FeaturedUiState.Success(repository.fetchDailyFeatured())
+            } catch (e: Exception) {
+                FeaturedUiState.Error(e.message ?: "Couldn't load featured destinations")
+            }
+        }
+    }
+}
 // ══════════════════════════════════════════════════════════════════════════════
 // Shared Drawer Content
 // ══════════════════════════════════════════════════════════════════════════════
@@ -337,6 +471,12 @@ fun ZuruDrawerContent(
                 label = "Bookings",
                 selected = currentRoute == ROUT_BOOKINGS,
                 onClick = { navigate(ROUT_BOOKINGS) }
+            )
+            DrawerItem(
+                icon = Icons.Default.CalendarMonth,
+                label = "Booked Trips",
+                selected = currentRoute == ROUT_BOOKEDTRIPS,
+                onClick = { navigate(ROUT_BOOKEDTRIPS) }
             )
         }
 
@@ -446,24 +586,57 @@ fun PopularCard(destination: PopularDestination) {
 @Composable
 fun NewsCard(item: NewsItem) {
     Card(
-        modifier = Modifier.width(280.dp).height(150.dp),
+        modifier = Modifier.fillMaxWidth().height(180.dp),
         shape = RoundedCornerShape(16.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         border = BorderStroke(1.dp, Color.LightGray.copy(alpha = 0.5f))
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(item.tagColor.copy(alpha = 0.15f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                    Text(item.tag, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = item.tagColor)
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(100.dp)
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                    .background(Color.LightGray.copy(alpha = 0.3f))
+            ) {
+                if (item.imageUrl != null) {
+                    AsyncImage(
+                        model = item.imageUrl,
+                        contentDescription = item.headline,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.Notifications,
+                        contentDescription = null,
+                        tint = zurublue.copy(alpha = 0.4f),
+                        modifier = Modifier.size(32.dp).align(Alignment.Center)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(item.tagColor.copy(alpha = 0.9f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(item.tag, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+            Column(
+                modifier = Modifier.fillMaxSize().padding(12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(item.headline, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                    Text(item.summary, fontSize = 11.sp, color = Color.Gray, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
                 }
                 Text(item.timeAgo, fontSize = 10.sp, color = Color.Gray)
             }
-            Text(item.headline, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(item.summary, fontSize = 11.sp, color = Color.Gray, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
         }
     }
 }
@@ -476,22 +649,13 @@ fun SmartRecommendationCard() {
         colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.15f)),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
     ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(50.dp).clip(CircleShape).background(zurublue.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Star, null, tint = zurublue)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Trending Now 🔥", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                Text("Naivasha trips are popular this weekend. Don't miss out!", fontSize = 12.sp, color = zurublue)
-            }
-        }
     }
 }
 
 @Composable
-private fun TravelNewsSection(newsViewModel: NewsViewModel = viewModel()) {
+private fun TravelNewsSection(newsViewModel: NewsViewModel) {
     val uiState by newsViewModel.uiState.collectAsState()
+    val isRefreshing = uiState is NewsUiState.Loading
 
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -503,6 +667,18 @@ private fun TravelNewsSection(newsViewModel: NewsViewModel = viewModel()) {
             Icon(Icons.Default.Notifications, null, tint = zurublue, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text("Live", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = zurublue)
+            Spacer(Modifier.width(8.dp))
+            IconButton(
+                onClick = { newsViewModel.loadNews() },
+                enabled = !isRefreshing,
+                modifier = Modifier.size(28.dp)
+            ) {
+                if (isRefreshing) {
+                    CircularProgressIndicator(color = zurublue, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                } else {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh news", tint = zurublue, modifier = Modifier.size(18.dp))
+                }
+            }
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -536,8 +712,11 @@ private fun TravelNewsSection(newsViewModel: NewsViewModel = viewModel()) {
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
             } else {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(state.items) { NewsCard(it) }
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    state.items.forEach { NewsCard(it) }
                 }
             }
         }
@@ -555,16 +734,25 @@ fun HomeScreen(
     userViewModel: UserViewModel = viewModel()
 ) {
     val user by userViewModel.user.collectAsState()
+    val newsViewModel: NewsViewModel = viewModel()
+    val newsUiState by newsViewModel.uiState.collectAsState()
+    val isRefreshing = newsUiState is NewsUiState.Loading
+    val pullRefreshState = rememberPullToRefreshState()
 
-    var searchQuery by remember { mutableStateOf("") }
+    val featuredViewModel: FeaturedViewModel = viewModel()
+    val featuredUiState by featuredViewModel.uiState.collectAsState()
+    val featuredDestinations = (featuredUiState as? FeaturedUiState.Success)?.items.orEmpty()
+    val pagerState = rememberPagerState(pageCount = { featuredDestinations.size.coerceAtLeast(1) })
+
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { featuredImages.size })
 
-    LaunchedEffect(Unit) {
+
+    LaunchedEffect(featuredDestinations) {
+        if (featuredDestinations.isEmpty()) return@LaunchedEffect
         while (true) {
             delay(4000)
-            val nextPage = (pagerState.currentPage + 1) % featuredImages.size
+            val nextPage = (pagerState.currentPage + 1) % featuredDestinations.size
             pagerState.animateScrollToPage(
                 page = nextPage,
                 animationSpec = tween(durationMillis = 1200, easing = EaseInOutCubic)
@@ -603,83 +791,126 @@ fun HomeScreen(
                 )
             }
         ) { paddingValues ->
-            LazyColumn(
-                modifier = Modifier.padding(paddingValues).fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(bottom = 24.dp)
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = { newsViewModel.loadNews() },
+                state = pullRefreshState,
+                modifier = Modifier.padding(paddingValues).fillMaxSize()
             ) {
-                item {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        Text(text = "Hello, ${user.username.ifBlank { "Traveller" }} 👋", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text(text = "Where would you like to go today?", fontSize = 14.sp, color = Color.Gray)
-                    }
-                }
-
-                item { SmartRecommendationCard() }
-
-                item {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search destinations...") },
-                        leadingIcon = { Icon(Icons.Default.Search, null, tint = zurublue) },
-                        shape = RoundedCornerShape(30.dp),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = zurublue),
-                        singleLine = true
-                    )
-                }
-
-                item {
-                    Text("Featured", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
-                    Spacer(Modifier.height(10.dp))
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp)
-                            .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                    ) { page ->
-                        val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                        val alpha = 1f - pageOffset.absoluteValue.coerceIn(0f, 1f)
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            Image(
-                                painterResource(featuredImages[page]),
-                                null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    item {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Text(
+                                text = "Hello, ${user.username.ifBlank { "Traveller" }} 👋",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold
                             )
-                            Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f)))))
+                            Text(
+                                text = "Where would you like to go today?",
+                                fontSize = 14.sp,
+                                color = Color.Gray
+                            )
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        repeat(featuredImages.size) { index ->
-                            val isSelected = pagerState.currentPage == index
-                            Box(
+
+                    item { SmartRecommendationCard() }
+
+                    item {
+                        Text(
+                            "Featured",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        if (featuredDestinations.isNotEmpty()) {
+                            HorizontalPager(
+                                state = pagerState,
                                 modifier = Modifier
-                                    .padding(horizontal = 4.dp)
-                                    .size(if (isSelected) 10.dp else 7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isSelected) zurublue else Color.LightGray)
-                            )
+                                    .fillMaxWidth()
+                                    .height(220.dp)
+                                    .padding(horizontal = 16.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                            ) { page ->
+                                val destination = featuredDestinations[page]
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    AsyncImage(
+                                        model = destination.imageUrl
+                                            ?: destination.fallbackImageRes,
+                                        contentDescription = destination.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                            .graphicsLayer {
+                                                val pageOffset =
+                                                    ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+                                                alpha = 1f - pageOffset.coerceIn(0f, 1f)
+                                            }
+                                    )
+                                    Box(
+                                        modifier = Modifier.fillMaxSize().background(
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    Color.Transparent,
+                                                    Color.Black.copy(alpha = 0.6f)
+                                                )
+                                            )
+                                        )
+                                    )
+                                    Column(
+                                        modifier = Modifier.align(Alignment.BottomStart)
+                                            .padding(16.dp)
+                                    ) {
+                                        Text(
+                                            destination.name,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 18.sp
+                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Default.LocationOn,
+                                                null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                destination.location,
+                                                color = Color.White.copy(alpha = 0.85f),
+                                                fontSize = 13.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                }
 
-                item {
-                    Text("Popular Destinations", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
-                    Spacer(Modifier.height(12.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(popularDestinations) { PopularCard(it) }
+                    item {
+                        Text(
+                            "Popular Destinations",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(popularDestinations) { PopularCard(it) }
+                        }
                     }
+                    item { TravelNewsSection(newsViewModel = newsViewModel) }
                 }
+        }   }
 
-                item { TravelNewsSection() }
-            }
-        }
     }
+
 }
 
 @Preview(showBackground = true)

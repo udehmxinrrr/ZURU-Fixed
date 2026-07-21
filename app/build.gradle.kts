@@ -20,11 +20,7 @@ android {
         buildConfig = true
     }
     defaultConfig {
-        buildConfigField(
-            "String",
-            "CURRENTS_API_KEY",
-            "\"${localProps.getProperty("CURRENTS_API_KEY", "")}\""
-        )
+        buildConfigField("String", "NEWSDATA_API_KEY", "\"${project.findProperty("NEWSDATA_API_KEY") ?: "pub_7c2be0f210fa4a0aab36212df7c6be60"}\"")
     }
 
     namespace = "com.udeh.zuru"
@@ -102,6 +98,7 @@ dependencies {
     //Firebase
     implementation(libs.firebase.database)
     implementation(libs.firebase.auth)
+
     //Receipts Fetch Dependency
     implementation(libs.firebase.storage)
 

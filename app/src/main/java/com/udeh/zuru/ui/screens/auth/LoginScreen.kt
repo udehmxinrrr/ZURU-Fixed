@@ -44,6 +44,7 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.google.firebase.auth.FirebaseAuth
 import com.udeh.zuru.R
+import com.udeh.zuru.navigation.ROUT_FORGOTPASSWORD
 import com.udeh.zuru.navigation.ROUT_HOME
 import com.udeh.zuru.navigation.ROUT_REGISTER
 import com.udeh.zuru.ui.theme.zurublue
@@ -192,6 +193,13 @@ fun LoginScreen(navController: NavController) {
                 text = "Login!",
                 fontWeight = FontWeight.ExtraBold,
                 color = zurublue
+            )
+        }
+        TextButton(onClick = { navController.navigate(ROUT_FORGOTPASSWORD) }) {
+            Text(
+                text = "Forgot your Password? Reset it!",
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
             )
         }
 
